@@ -12,6 +12,10 @@ mkdir -p data
 find /kaggle/input -name '*.csv' -exec cp {} data/ \;
 ls data
 
+# if an earlier run's output was added as an input, reuse its finished experts
+mkdir -p results/checkpoints
+find /kaggle/input -path '*checkpoints/*.pt' -exec cp -n {} results/checkpoints/ \; 2>/dev/null
+
 # 2. packages (needs Internet on)
 pip install -q gymnasium stable-baselines3
 
