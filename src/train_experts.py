@@ -57,6 +57,7 @@ def evaluate(model, series, n_windows, offset, L, first=0):
 raw = load_data(os.path.join(args.root, args.data + '.csv'))
 C = raw.shape[1]
 os.makedirs(os.path.join(args.out, 'checkpoints'), exist_ok=True)
+os.makedirs(os.path.join(args.out, 'curves'), exist_ok=True)
 log_path = os.path.join(args.out, 'RUN_LOG.csv')
 
 for norm in args.norms.split(','):
@@ -84,17 +85,26 @@ for norm in args.norms.split(','):
 
         best, best_epoch, bad = 1e9, 0, 0
         t0 = time.time()
+        # learning curve: one line per epoch (used for the plots in the paper)
+        curve_path = os.path.join(args.out, 'curves', name + '.csv')
+        with open(curve_path, 'w') as f:
+            f.write('epoch,train_loss,val_mse,seconds\n')
         for epoch in range(args.epochs):
             model.train()
             perm = torch.randperm(n_train, device=device)
+            total = torch.zeros(1, device=device)
             for s in range(0, n_train, args.batch_size):
                 x, y = get_batch(train, perm[s:s + args.batch_size], 0, L)
                 loss = ((model(x) - y) ** 2).mean()
                 opt.zero_grad()
                 loss.backward()
                 opt.step()
+                total += loss.detach() * len(x)
+            train_loss = total.item() / n_train      # average training loss of this epoch
             val_mse = evaluate(model, val, n_val, val_offset, L, first)
-            print(f'{name} epoch {epoch + 1} val_mse {val_mse:.4f} ({time.time() - t0:.0f}s)', flush=True)
+            print(f'{name} epoch {epoch + 1} train {train_loss:.4f} val_mse {val_mse:.4f} ({time.time() - t0:.0f}s)', flush=True)
+            with open(curve_path, 'a') as f:
+                f.write(f'{epoch + 1},{train_loss:.5f},{val_mse:.5f},{time.time() - t0:.0f}\n')
             if val_mse < best:
                 best, best_epoch, bad = val_mse, epoch + 1, 0
                 torch.save(model.state_dict(), ckpt + '.tmp')
