@@ -4,5 +4,7 @@ cd /kaggle/working
 [ -d rl-router ] || git clone https://github.com/Mahy02/rl-router.git rl-router
 cd rl-router
 mkdir -p data
-cp -n /kaggle/input/rl-router-data/*.csv data/
+# the csv files can sit in different folders depending on how Kaggle mounts the dataset
+find /kaggle/input -name '*.csv' -exec cp {} data/ \;
+ls data
 python src/train_experts.py --data weather --norms revin --lookbacks 96 --epochs 1 --out /tmp/timing

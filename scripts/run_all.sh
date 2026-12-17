@@ -1,7 +1,6 @@
 # Run everything on Kaggle (Save & Run All). Safe to start again: finished steps are skipped.
 # Code comes from GitHub, the two csv files from a small Kaggle dataset.
 REPO=https://github.com/Mahy02/rl-router.git
-DATA=/kaggle/input/rl-router-data
 
 # 1. get the code and put the data next to it
 cd /kaggle/working
@@ -9,7 +8,9 @@ cd /kaggle/working
 cd rl-router
 git pull
 mkdir -p data
-cp -n $DATA/*.csv data/
+# the csv files can sit in different folders depending on how Kaggle mounts the dataset
+find /kaggle/input -name '*.csv' -exec cp {} data/ \;
+ls data
 
 # 2. packages (needs Internet on)
 pip install -q gymnasium stable-baselines3
