@@ -25,6 +25,8 @@ parser.add_argument('--seeds', default='2021,2022,2023')
 parser.add_argument('--hidden', type=int, default=128)
 parser.add_argument('--out', default='results')
 parser.add_argument('--ckpt', default='results/checkpoints')   # where the trained experts are
+parser.add_argument('--drift_seed', type=int, default=0)         # another random drift schedule (extra training copies)
+parser.add_argument('--only_val', action='store_true')          # skip the test split
 parser.add_argument('--drift', action='store_true')            # run the experts on series with fake drift added
 args = parser.parse_args()
 
@@ -61,13 +63,13 @@ os.makedirs(os.path.join(args.out, 'tables'), exist_ok=True)
 # same borders and scaling as in training (lookback 96 for every expert)
 start, end = get_borders(args.data, len(raw), args.ref_len)
 data, mean, std = scale(raw, start, end)
-splits = {'val': 1, 'test': 2}
+splits = {'val': 1} if args.only_val else {'val': 1, 'test': 2}
 series_of = {}
 for split, k in splits.items():
     series_of[split] = data[start[k]:end[k]]
     if args.drift:
         # same fake drift for every seed (it is part of the dataset): val and test get different drift
-        series_of[split], label = add_drift(series_of[split], seed=k)
+        series_of[split], label = add_drift(series_of[split], seed=args.drift_seed or k)
         n_win = len(label) - args.ref_len - H + 1
         np.save(os.path.join(args.out, 'tables', f'{args.data}_drift_label_{split}.npy'), label[args.ref_len - 1:args.ref_len - 1 + n_win])
     series_of[split] = torch.tensor(series_of[split], device=device)
