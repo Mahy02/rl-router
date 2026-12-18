@@ -61,32 +61,36 @@ data, mean, std = scale(raw, start, end)
 data = torch.tensor(data, device=device)
 splits = {'val': 1, 'test': 2}
 
-for seed in args.seeds.split(','):
-    tables = {}
-    for split, k in splits.items():
-        series = data[start[k]:end[k]]
-        n_windows = len(series) - args.ref_len - H + 1
-        tables[split] = ([], [])
-        print(f'seed {seed} {split}: {n_windows} windows')
+os.makedirs(os.path.join(args.out, 'tables', 'parts'), exist_ok=True)
 
+for seed in args.seeds.split(','):
+    names = []
     for norm in args.norms.split(','):
         for L in [int(l) for l in args.lookbacks.split(',')]:
-            name = f'{args.data}_H{H}_{norm}_L{L}_s{seed}'
-            ckpt = os.path.join(args.out, 'checkpoints', name + '.pt')
-            model = LSTMForecaster(C, L, H, args.hidden, use_revin=(norm == 'revin')).to(device)
-            model.load_state_dict(torch.load(ckpt, map_location=device))
-            for split, k in splits.items():
-                series = data[start[k]:end[k]]
-                n_windows = len(series) - args.ref_len - H + 1
-                mse, mae = errors_per_window(model, series, n_windows, args.ref_len - L, L)
-                tables[split][0].append(mse)
-                tables[split][1].append(mae)
-            print('done', name, flush=True)
+            names.append((norm, L, f'{args.data}_H{H}_{norm}_L{L}_s{seed}'))
 
+    # one small file per expert and split, so a stopped run can just be started again
+    for norm, L, name in names:
+        part = {s: os.path.join(args.out, 'tables', 'parts', f'{name}_{s}.npy') for s in splits}
+        if all(os.path.exists(p) for p in part.values()):
+            continue
+        ckpt = os.path.join(args.out, 'checkpoints', name + '.pt')
+        model = LSTMForecaster(C, L, H, args.hidden, use_revin=(norm == 'revin')).to(device)
+        model.load_state_dict(torch.load(ckpt, map_location=device))
+        for split, k in splits.items():
+            series = data[start[k]:end[k]]
+            n_windows = len(series) - args.ref_len - H + 1
+            mse, mae = errors_per_window(model, series, n_windows, args.ref_len - L, L)
+            np.save(part[split], np.stack([mse, mae], axis=1))      # [n_windows, 2]
+        print('done', name, flush=True)
+
+    # put the 6 experts side by side: [n_windows, 6]
     for split in splits:
-        mse = np.stack(tables[split][0], axis=1)     # [n_windows, 6]
-        mae = np.stack(tables[split][1], axis=1)
+        both = [np.load(os.path.join(args.out, 'tables', 'parts', f'{name}_{split}.npy'))
+                for _, _, name in names]
+        mse = np.stack([b[:, 0] for b in both], axis=1)
+        mae = np.stack([b[:, 1] for b in both], axis=1)
         base = os.path.join(args.out, 'tables', f'{args.data}_H{H}_{split}_s{seed}')
         np.save(base + '.npy', mse)
         np.save(base + '_mae.npy', mae)
-        print('saved', base, mse.shape)
+        print('saved', base, mse.shape, flush=True)
