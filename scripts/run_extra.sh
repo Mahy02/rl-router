@@ -18,7 +18,8 @@ find /kaggle/input -path '*checkpoints/*.pt' -exec cp -n {} results/checkpoints/
 
 pip install -q gymnasium stable-baselines3
 
-for data in ETTh2 exchange_rate ETTm1 ETTm2 electricity32 traffic32; do
+# to run only some of them: DATASETS="exchange_rate ETTh2" bash scripts/run_extra.sh
+for data in ${DATASETS:-ETTh2 exchange_rate ETTm1 ETTm2 electricity32 traffic32}; do
     for seed in 2021 2022 2023; do
         python src/train_experts.py --data $data --seed $seed
     done
