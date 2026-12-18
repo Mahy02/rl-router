@@ -11,10 +11,14 @@ parser.add_argument('--data', default='ETTh1')
 parser.add_argument('--seeds', default='2021,2022,2023')
 parser.add_argument('--block', type=int, default=200)
 parser.add_argument('--H', type=int, default=96)
+parser.add_argument('--ext', action='store_true')      # add the 6 extra experts (score_table_ext.py): 12 columns
 args = parser.parse_args()
 
 for seed in args.seeds.split(','):
-    t = np.load(f'results/tables/{args.data}_H96_val_s{seed}.npy')[args.H:]
+    t = np.load(f'results/tables/{args.data}_H96_val_s{seed}.npy')
+    if args.ext:
+        t = np.concatenate([t, np.load(f'results/tables/{args.data}_H96_val_s{seed}_ext.npy')], axis=1)
+    t = t[args.H:]
     best_fixed = t.mean(0).argmin()
     first_half, second_half, fixed_part, ideal_part = [], [], [], []
     for s in range(0, len(t) - args.block + 1, args.block):

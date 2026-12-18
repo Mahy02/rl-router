@@ -1,4 +1,5 @@
 # Train the 6 experts (raw / RevIN x lookback 24, 48, 96) for one dataset and one seed.
+# Other kinds: --norms mix_raw,mix_revin (mixed-channel LSTM) or dlin_raw,dlin_revin (DLinear), see models.build_model.
 # Guide: Phase B (B2). Adam lr 1e-3, MSE, up to 30 epochs, early stopping patience 3.
 # If a checkpoint already exists it is skipped, so a stopped run can just be started again.
 import argparse
@@ -9,7 +10,7 @@ import numpy as np
 import torch
 
 from data import load_data, get_borders, scale
-from models import LSTMForecaster
+from models import build_model
 from utils import set_seed, log_run
 
 parser = argparse.ArgumentParser()
@@ -80,7 +81,7 @@ for norm in args.norms.split(','):
         val_offset = args.ref_len - L              # shorter experts take the last L steps
         first = H                                  # drop the first H val windows (same for every method)
 
-        model = LSTMForecaster(C, L, H, args.hidden, use_revin=(norm == 'revin')).to(device)
+        model = build_model(norm, C, L, H, args.hidden).to(device)
         opt = torch.optim.Adam(model.parameters(), lr=args.lr)
 
         best, best_epoch, bad = 1e9, 0, 0

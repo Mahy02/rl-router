@@ -14,13 +14,16 @@ parser.add_argument('--data', default='ETTh1')
 parser.add_argument('--horizon', type=int, default=96)
 parser.add_argument('--seed', type=int, default=2021)
 parser.add_argument('--out', default='results')
+parser.add_argument('--prefix', default='')            # '' = the 6 LSTM experts, 'dlin_' = DLinear, 'mix_' = mixed-channel LSTM
+parser.add_argument('--lookbacks', default='24,48,96')
 args = parser.parse_args()
 
 os.makedirs(os.path.join(args.out, 'figures'), exist_ok=True)
-fig, axes = plt.subplots(2, 3, figsize=(13, 6), sharey=True)
+lookbacks = [int(l) for l in args.lookbacks.split(',')]
+fig, axes = plt.subplots(2, len(lookbacks), figsize=(4.3 * len(lookbacks), 6), sharey=True, squeeze=False)
 
-for row, norm in enumerate(['raw', 'revin']):
-    for col, L in enumerate([24, 48, 96]):
+for row, norm in enumerate([args.prefix + 'raw', args.prefix + 'revin']):
+    for col, L in enumerate(lookbacks):
         name = f'{args.data}_H{args.horizon}_{norm}_L{L}_s{args.seed}'
         path = os.path.join(args.out, 'curves', name + '.csv')
         ax = axes[row, col]
@@ -41,6 +44,6 @@ for row, norm in enumerate(['raw', 'revin']):
 
 plt.suptitle(f'Learning curves: {args.data}, horizon {args.horizon}, seed {args.seed}')
 plt.tight_layout()
-out_file = os.path.join(args.out, 'figures', f'curves_{args.data}_s{args.seed}.png')
+out_file = os.path.join(args.out, 'figures', f'curves_{args.prefix}{args.data}_s{args.seed}.png')
 plt.savefig(out_file, dpi=150)
 print('saved', out_file)

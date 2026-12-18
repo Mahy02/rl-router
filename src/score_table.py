@@ -11,7 +11,7 @@ import numpy as np
 import torch
 
 from data import load_data, get_borders, scale
-from models import LSTMForecaster
+from models import build_model
 from add_drift import add_drift
 
 parser = argparse.ArgumentParser()
@@ -88,7 +88,7 @@ for seed in args.seeds.split(','):
         if all(os.path.exists(p) for p in part.values()):
             continue
         ckpt = os.path.join(args.ckpt, name + '.pt')
-        model = LSTMForecaster(C, L, H, args.hidden, use_revin=(norm == 'revin')).to(device)
+        model = build_model(norm, C, L, H, args.hidden).to(device)
         model.load_state_dict(torch.load(ckpt, map_location=device))
         for split, k in splits.items():
             series = series_of[split]
