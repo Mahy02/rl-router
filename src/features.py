@@ -59,3 +59,34 @@ def make_features(series, table, ref_len, H, basic=False):
         return np.concatenate([stats, rel_last, level], axis=1).astype(np.float32)
     feats = np.concatenate([stats, shift, rel_last, rel24, rel96, level], axis=1).astype(np.float32)
     return feats                                        # 6 + 1 + 6 + 6 + 6 + 1 = 26 numbers
+
+
+def season_stats(series, ref_len):
+    # how strong is the repeating pattern in the 96 steps? (nothing from the future)
+    #   peak share : the biggest wave's share of all the wave strength (close to 1 = one clear cycle, small = no cycle)
+    #   spread     : how many of the 48 wave sizes are needed to reach 80% of the strength (few = regular, many = messy)
+    n = len(series) - ref_len + 1
+    out = np.zeros((n, 2), dtype=np.float32)
+    for t in range(n):
+        w = series[t:t + ref_len]
+        power = np.abs(np.fft.rfft(w - w.mean(0), axis=0)) ** 2        # [49, C]
+        power = power[1:] + 1e-8                                       # drop the level (wave size 0)
+        share = power / power.sum(0)
+        out[t, 0] = share.max(0).mean()
+        out[t, 1] = (np.cumsum(np.sort(share, axis=0)[::-1], axis=0) < 0.8).sum(0).mean() / len(share)
+    return out
+
+
+def hint_groups(series, hints, ref_len, H):
+    # the three new groups of hints. hints: [n, 12] from hints_table.py (6 distances to the average forecast, 6 early errors)
+    n = len(hints)
+    dist, early = hints[:, :6], hints[:, 6:]
+    disagree = dist.mean(1, keepdims=True)
+    groups = {}
+    groups['disagree'] = np.concatenate([np.log(disagree + 1e-6), dist / (disagree + 1e-8)], axis=1)      # 1 + 6
+    past = np.zeros_like(early)
+    past[24:] = early[:n - 24]                           # first-24-step errors of window t - 24, known now
+    level = past.mean(1, keepdims=True)
+    groups['early'] = np.concatenate([past / (level + 1e-8), np.log(level + 1e-6)], axis=1)               # 6 + 1
+    groups['season'] = season_stats(series, ref_len)[:n]                                                  # 2
+    return {k: v.astype(np.float32) for k, v in groups.items()}
