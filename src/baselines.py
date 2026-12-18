@@ -10,6 +10,7 @@ from sklearn.ensemble import RandomForestRegressor
 
 from data import load_data, get_borders, scale
 from features import make_features
+from add_drift import add_drift
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--data', default='ETTh1')
@@ -19,6 +20,7 @@ parser.add_argument('--ref_len', type=int, default=96)
 parser.add_argument('--seeds', default='2021,2022,2023')
 parser.add_argument('--mode', default='check')
 parser.add_argument('--out', default='results')
+parser.add_argument('--drift', action='store_true')   # synthetic study: use the series with fake drift (same drift as score_table.py)
 args = parser.parse_args()
 
 H = args.horizon
@@ -28,6 +30,8 @@ raw = load_data(os.path.join(args.root, args.data + '.csv'))
 start, end = get_borders(args.data, len(raw), args.ref_len)
 data, mean, std = scale(raw, start, end)
 series = {'val': data[start[1]:end[1]], 'test': data[start[2]:end[2]]}
+if args.drift:
+    series = {'val': add_drift(series['val'], 1)[0], 'test': add_drift(series['test'], 2)[0]}
 
 
 def load_table(split, seed, mae=False):

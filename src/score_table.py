@@ -12,6 +12,7 @@ import torch
 
 from data import load_data, get_borders, scale
 from models import LSTMForecaster
+from add_drift import add_drift
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--data', default='ETTh1')
@@ -23,6 +24,8 @@ parser.add_argument('--lookbacks', default='24,48,96')
 parser.add_argument('--seeds', default='2021,2022,2023')
 parser.add_argument('--hidden', type=int, default=128)
 parser.add_argument('--out', default='results')
+parser.add_argument('--ckpt', default='results/checkpoints')   # where the trained experts are
+parser.add_argument('--drift', action='store_true')            # run the experts on series with fake drift added
 args = parser.parse_args()
 
 device = 'cuda' if torch.cuda.is_available() else 'cpu'
@@ -58,8 +61,16 @@ os.makedirs(os.path.join(args.out, 'tables'), exist_ok=True)
 # same borders and scaling as in training (lookback 96 for every expert)
 start, end = get_borders(args.data, len(raw), args.ref_len)
 data, mean, std = scale(raw, start, end)
-data = torch.tensor(data, device=device)
 splits = {'val': 1, 'test': 2}
+series_of = {}
+for split, k in splits.items():
+    series_of[split] = data[start[k]:end[k]]
+    if args.drift:
+        # same fake drift for every seed (it is part of the dataset): val and test get different drift
+        series_of[split], label = add_drift(series_of[split], seed=k)
+        n_win = len(label) - args.ref_len - H + 1
+        np.save(os.path.join(args.out, 'tables', f'{args.data}_drift_label_{split}.npy'), label[args.ref_len - 1:args.ref_len - 1 + n_win])
+    series_of[split] = torch.tensor(series_of[split], device=device)
 
 os.makedirs(os.path.join(args.out, 'tables', 'parts'), exist_ok=True)
 
@@ -74,11 +85,11 @@ for seed in args.seeds.split(','):
         part = {s: os.path.join(args.out, 'tables', 'parts', f'{name}_{s}.npy') for s in splits}
         if all(os.path.exists(p) for p in part.values()):
             continue
-        ckpt = os.path.join(args.out, 'checkpoints', name + '.pt')
+        ckpt = os.path.join(args.ckpt, name + '.pt')
         model = LSTMForecaster(C, L, H, args.hidden, use_revin=(norm == 'revin')).to(device)
         model.load_state_dict(torch.load(ckpt, map_location=device))
         for split, k in splits.items():
-            series = data[start[k]:end[k]]
+            series = series_of[split]
             n_windows = len(series) - args.ref_len - H + 1
             mse, mae = errors_per_window(model, series, n_windows, args.ref_len - L, L)
             np.save(part[split], np.stack([mse, mae], axis=1))      # [n_windows, 2]

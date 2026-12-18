@@ -11,6 +11,7 @@ from stable_baselines3 import PPO
 
 from data import load_data, get_borders, scale
 from features import make_features
+from add_drift import add_drift
 from router_env import RouterEnv, run_router
 from utils import set_seed
 
@@ -24,6 +25,7 @@ parser.add_argument('--lams', default='0,0.05')
 parser.add_argument('--steps', type=int, default=60000)
 parser.add_argument('--gamma', type=float, default=0.9)
 parser.add_argument('--out', default='results')
+parser.add_argument('--drift', action='store_true')   # synthetic study: use the series with fake drift (same drift as score_table.py)
 args = parser.parse_args()
 
 H = args.horizon
@@ -33,6 +35,8 @@ start, end = get_borders(args.data, len(raw), args.ref_len)
 data, mean, std = scale(raw, start, end)
 val_series = data[start[1]:end[1]]
 test_series = data[start[2]:end[2]]
+if args.drift:
+    val_series, test_series = add_drift(val_series, 1)[0], add_drift(test_series, 2)[0]
 
 
 def load_table(split, seed, mae=False):
