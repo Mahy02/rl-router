@@ -1,5 +1,5 @@
-# Score table of 6 EXTRA experts, same windows as score_table.py. Guide: step G2.
-# Columns: last (repeat the last value), repeat (repeat the last 96 steps), dlin_raw, dlin_revin, mix_raw, mix_revin (all lookback 96)
+# Score table of the EXTRA experts, same windows as score_table.py. Guide: step G2.
+# Columns: last (repeat the last value), repeat (repeat the last 96 steps), then the trained ones, default dlin_raw, dlin_revin (lookback 96)
 # The first two need no training. Output: results/tables/<data>_H96_<split>_s<seed>_ext.npy (MSE) and _ext_mae.npy, [n_windows, 6].
 # Put them next to the 6 LSTM columns of the normal table to get 12 experts.
 import argparse
@@ -19,6 +19,7 @@ parser.add_argument('--ref_len', type=int, default=96)
 parser.add_argument('--seeds', default='2021,2022,2023')
 parser.add_argument('--hidden', type=int, default=128)
 parser.add_argument('--out', default='results')
+parser.add_argument('--trained', default='dlin_raw,dlin_revin')   # trained extra experts to include (add mix_raw,mix_revin for the mixed-channel LSTM)
 parser.add_argument('--only', default='')    # for a quick look: 'rules' = only the two rule experts (nothing is saved)
 args = parser.parse_args()
 
@@ -30,7 +31,7 @@ start, end = get_borders(args.data, len(raw), L)
 data, mean, std = scale(raw, start, end)
 data = torch.tensor(data, device=device)
 splits = {'val': 1, 'test': 2}
-trained = ['dlin_raw', 'dlin_revin', 'mix_raw', 'mix_revin']
+trained = args.trained.split(',')
 
 
 def errors(forecast_fn, series, n_windows):
