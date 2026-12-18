@@ -29,6 +29,8 @@ parser.add_argument('--no_scale', action='store_true')        # do not put the h
 parser.add_argument('--tag', default='full')                  # name of this setting in the log
 parser.add_argument('--log', default='')                      # csv file to append the results to
 parser.add_argument('--out', default='results')
+parser.add_argument('--seg_min', type=int, default=100)         # shortest drift piece (rows)
+parser.add_argument('--seg_max', type=int, default=400)         # longest drift piece (rows)
 parser.add_argument('--drift', action='store_true')   # synthetic study: use the series with fake drift (same drift as score_table.py)
 args = parser.parse_args()
 
@@ -42,7 +44,7 @@ start, end = get_borders(args.data, len(raw), args.ref_len)
 data, mean, std = scale(raw, start, end)
 val_series = data[start[1]:end[1]]
 if args.drift:
-    val_series = add_drift(val_series, 1)[0]
+    val_series = add_drift(val_series, 1, args.seg_min, args.seg_max)[0]
 table = np.load(os.path.join(args.out, 'tables', f'{args.data}_H{H}_val_s{args.seed}.npy'))
 feats = make_features(val_series, table, args.ref_len, H, basic=args.basic_feats)
 
