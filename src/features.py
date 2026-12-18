@@ -1,7 +1,9 @@
 # The router's state at window t. Guide: step D1.
 #   - 6 drift numbers from the 96 steps the experts see at window t (nothing from the future)
 #   - the 6 experts' errors from window t - H (from the score table, already known at time t)
-#   - the average error level of those 6 numbers
+#   - the same errors averaged over the last 24 and the last 96 windows before that
+#   - how far the level moved compared with the 96 steps before the window
+#   - the average error level
 # The one-hot of the previous choice is added later, inside router_env.py.
 import numpy as np
 
@@ -25,15 +27,33 @@ def drift_stats(series, ref_len):
     return out
 
 
+def rolling_mean(past, k):
+    # average of the last k rows up to and including each row (fewer rows at the start)
+    cs = np.cumsum(np.vstack([np.zeros((1, past.shape[1])), past]), axis=0)
+    idx = np.arange(1, len(past) + 1)
+    lo = np.maximum(idx - k, 0)
+    return (cs[idx] - cs[lo]) / (idx - lo)[:, None]
+
+
 def make_features(series, table, ref_len, H):
     # table: [n_windows, 6] errors of the 6 experts (score table of the same split)
     # row t of the result is what the router sees when it must choose for window t.
     # The first H rows have no error history (window t - H does not exist), they are dropped by everybody.
     n = len(table)
     stats = drift_stats(series, ref_len)[:n]            # the last windows have no full target, the table stops there
+
+    # level compared with the ref_len steps before the window (only rows that already exist)
+    shift = np.zeros((n, 1), dtype=np.float32)
+    for t in range(ref_len, n):
+        shift[t, 0] = series[t:t + ref_len].mean() - series[t - ref_len:t].mean()
+
     past = np.zeros_like(table)
     past[H:] = table[:n - H]                            # errors of window t - H
     level = past.mean(1, keepdims=True)
-    rel = past / (level + 1e-8)                         # which expert was better, without the scale
-    feats = np.concatenate([stats, rel, level], axis=1).astype(np.float32)   # 6 + 6 + 1 = 13 numbers
-    return feats
+    rel_last = past / (level + 1e-8)                    # which expert was better 96 steps ago
+    avg24 = rolling_mean(past, 24)                      # ... on average over the last 24 windows
+    avg96 = rolling_mean(past, 96)                      # ... and the last 96 windows
+    rel24 = avg24 / (avg24.mean(1, keepdims=True) + 1e-8)
+    rel96 = avg96 / (avg96.mean(1, keepdims=True) + 1e-8)
+    feats = np.concatenate([stats, shift, rel_last, rel24, rel96, level], axis=1).astype(np.float32)
+    return feats                                        # 6 + 1 + 6 + 6 + 6 + 1 = 26 numbers
