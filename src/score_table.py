@@ -1,5 +1,92 @@
-# Run every expert on every window and save the errors. Guide: Phase C (C1).
-# Output: results/tables/{dataset}_{H}_{split}_{seed}.npy with shape [n_windows, 6] (MSE)
-#         and the same for MAE. Also save the test predictions.
+# Run every expert on every val and test window and save the errors. Guide: Phase C (C1).
+# Output: results/tables/<data>_H96_<split>_s<seed>.npy with shape [n_windows, 6] (MSE)
+#         and the same with _mae. Columns are the 6 experts in this fixed order:
+#         raw_L24, raw_L48, raw_L96, revin_L24, revin_L48, revin_L96
 # All experts use the SAME windows: the 96-step history, the shorter ones take the last 24/48.
-# TODO
+# The tables keep ALL windows. Whoever uses them drops the first H rows (see headroom.py).
+import argparse
+import os
+
+import numpy as np
+import torch
+
+from data import load_data, get_borders, scale
+from models import LSTMForecaster
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--data', default='ETTh1')
+parser.add_argument('--root', default='data')
+parser.add_argument('--horizon', type=int, default=96)
+parser.add_argument('--ref_len', type=int, default=96)
+parser.add_argument('--norms', default='raw,revin')
+parser.add_argument('--lookbacks', default='24,48,96')
+parser.add_argument('--seeds', default='2021,2022,2023')
+parser.add_argument('--hidden', type=int, default=128)
+parser.add_argument('--out', default='results')
+args = parser.parse_args()
+
+device = 'cuda' if torch.cuda.is_available() else 'cpu'
+H = args.horizon
+
+
+def get_batch(series, idx, offset, L):
+    # same as in train_experts.py: x [B, L, C], y [B, H, C]
+    start = idx[:, None] + offset
+    x = series[start + torch.arange(L, device=series.device)]
+    y = series[start + L + torch.arange(H, device=series.device)]
+    return x, y
+
+
+def errors_per_window(model, series, n_windows, offset, L):
+    # MSE and MAE of every window, averaged over the horizon and the channels
+    model.eval()
+    mse, mae = [], []
+    with torch.no_grad():
+        for s in range(0, n_windows, 256):
+            idx = torch.arange(s, min(s + 256, n_windows), device=series.device)
+            x, y = get_batch(series, idx, offset, L)
+            diff = model(x) - y
+            mse.append((diff ** 2).mean(dim=(1, 2)).cpu())
+            mae.append(diff.abs().mean(dim=(1, 2)).cpu())
+    return torch.cat(mse).numpy(), torch.cat(mae).numpy()
+
+
+raw = load_data(os.path.join(args.root, args.data + '.csv'))
+C = raw.shape[1]
+os.makedirs(os.path.join(args.out, 'tables'), exist_ok=True)
+
+# same borders and scaling as in training (lookback 96 for every expert)
+start, end = get_borders(args.data, len(raw), args.ref_len)
+data, mean, std = scale(raw, start, end)
+data = torch.tensor(data, device=device)
+splits = {'val': 1, 'test': 2}
+
+for seed in args.seeds.split(','):
+    tables = {}
+    for split, k in splits.items():
+        series = data[start[k]:end[k]]
+        n_windows = len(series) - args.ref_len - H + 1
+        tables[split] = ([], [])
+        print(f'seed {seed} {split}: {n_windows} windows')
+
+    for norm in args.norms.split(','):
+        for L in [int(l) for l in args.lookbacks.split(',')]:
+            name = f'{args.data}_H{H}_{norm}_L{L}_s{seed}'
+            ckpt = os.path.join(args.out, 'checkpoints', name + '.pt')
+            model = LSTMForecaster(C, L, H, args.hidden, use_revin=(norm == 'revin')).to(device)
+            model.load_state_dict(torch.load(ckpt, map_location=device))
+            for split, k in splits.items():
+                series = data[start[k]:end[k]]
+                n_windows = len(series) - args.ref_len - H + 1
+                mse, mae = errors_per_window(model, series, n_windows, args.ref_len - L, L)
+                tables[split][0].append(mse)
+                tables[split][1].append(mae)
+            print('done', name, flush=True)
+
+    for split in splits:
+        mse = np.stack(tables[split][0], axis=1)     # [n_windows, 6]
+        mae = np.stack(tables[split][1], axis=1)
+        base = os.path.join(args.out, 'tables', f'{args.data}_H{H}_{split}_s{seed}')
+        np.save(base + '.npy', mse)
+        np.save(base + '_mae.npy', mae)
+        print('saved', base, mse.shape)

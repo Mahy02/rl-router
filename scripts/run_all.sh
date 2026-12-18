@@ -27,5 +27,11 @@ for seed in 2021 2022 2023; do
     python src/train_experts.py --data weather --seed $seed
 done
 
+# 4. score tables (every expert on every val and test window), then the headroom check
+python src/score_table.py --data ETTh1
+python src/score_table.py --data weather
+python src/headroom.py --data ETTh1
+python src/headroom.py --data weather
+
 # next steps get added here as the files are written:
-# python src/score_table.py ...   python src/train_router.py ...
+# python src/train_router.py ...
