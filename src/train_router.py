@@ -20,6 +20,7 @@ parser.add_argument('--ref_len', type=int, default=96)
 parser.add_argument('--seed', type=int, default=2021)
 parser.add_argument('--lams', default='0,0.01,0.05,0.1,0.5')
 parser.add_argument('--steps', type=int, default=60000)
+parser.add_argument('--gamma', type=float, default=0.9)
 parser.add_argument('--out', default='results')
 args = parser.parse_args()
 
@@ -38,6 +39,12 @@ feats = make_features(val_series, table, args.ref_len, H)
 # drop the first H windows, then 70% / 30%
 n = len(table)
 cut = H + int(0.7 * (n - H))
+# the hints have very different sizes (level ~1, slope ~0.001), so put them on the same scale
+# with mean and std of the training part only
+mu = feats[H:cut].mean(0)
+sd = feats[H:cut].std(0) + 1e-6
+feats = (feats - mu) / sd
+np.savez(os.path.join(args.out, 'routers', f'{args.data}_s{args.seed}_scaler.npz'), mu=mu, sd=sd)
 tr_feats, tr_table = feats[H:cut], table[H:cut]
 ho_feats, ho_table = feats[cut:], table[cut:]
 print(f'{args.data} seed {args.seed}: {len(tr_table)} windows to train, {len(ho_table)} to check')
@@ -54,7 +61,7 @@ results = []
 for lam in [float(l) for l in args.lams.split(',')]:
     set_seed(args.seed)
     env = RouterEnv(tr_feats, tr_table, lam, seed=args.seed)
-    model = PPO('MlpPolicy', env, n_steps=512, batch_size=64, ent_coef=0.01,
+    model = PPO('MlpPolicy', env, n_steps=512, batch_size=64, ent_coef=0.01, gamma=args.gamma,
                 seed=args.seed, device='cpu', verbose=0)
     model.learn(total_timesteps=args.steps)
     model.save(os.path.join(args.out, 'routers', f'{args.data}_s{args.seed}_lam{lam}'))

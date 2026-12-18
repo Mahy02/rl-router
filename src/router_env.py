@@ -27,7 +27,8 @@ class RouterEnv(gym.Env):
         prev = np.zeros(self.n_experts, dtype=np.float32)
         if self.prev >= 0:
             prev[self.prev] = 1
-        return np.concatenate([self.feats[self.t], prev]).astype(np.float32)
+        t = min(self.t, len(self.feats) - 1)            # after the last step the observation is not used
+        return np.concatenate([self.feats[t], prev]).astype(np.float32)
 
     def reset(self, seed=None, options=None):
         # start at a random window and walk forward in time
