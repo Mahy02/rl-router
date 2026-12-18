@@ -6,7 +6,8 @@ import pandas as pd
 from data import get_borders, num_windows
 
 seq_len, pred_len = 96, 96
-datasets = {'ETTh1': 'data/ETTh1.csv', 'weather': 'data/weather.csv'}
+names = ['ETTh1', 'ETTh2', 'ETTm1', 'ETTm2', 'weather', 'exchange_rate', 'electricity32', 'traffic32']
+datasets = {n: f'data/{n}.csv' for n in names}
 
 for name, path in datasets.items():
     if not os.path.exists(path):
@@ -19,7 +20,10 @@ for name, path in datasets.items():
     print('rows in file', len(df), '| channels', values.shape[1], '| step', dates.iloc[1] - dates.iloc[0])
     print('from', dates.iloc[0], 'to', dates.iloc[-1])
     print('missing values', int(np.isnan(values).sum()))
-    print('dates in order and no gaps:', bool((dates.diff().dropna() == dates.iloc[1] - dates.iloc[0]).all()))
+    if name in ('exchange_rate', 'electricity32', 'traffic32'):
+        print('(dates are placeholders for this file)')
+    else:
+        print('dates in order and no gaps:', bool((dates.diff().dropna() == dates.iloc[1] - dates.iloc[0]).all()))
 
     start, end = get_borders(name, len(df), seq_len)
     print('split rows (train/val/test):', [end[0] - start[0], end[1] - end[0], end[2] - end[1]])

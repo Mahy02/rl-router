@@ -1,5 +1,6 @@
 # Extra datasets: same recipe as run_all.sh (experts, score tables, headroom), 3 seeds each.
-# Needs ETTh2.csv, ETTm1.csv, ETTm2.csv and exchange_rate.csv in the Kaggle data dataset.
+# Needs ETTh2, ETTm1, ETTm2, exchange_rate, electricity32 and traffic32 (.csv) in the Kaggle data dataset.
+# Cheap datasets first. Estimated total about 5 hours on a T4 / P100 (electricity32 and traffic32 are the slowest).
 # Safe to start again: finished experts are skipped.
 REPO=https://github.com/Mahy02/rl-router.git
 
@@ -17,7 +18,7 @@ find /kaggle/input -path '*checkpoints/*.pt' -exec cp -n {} results/checkpoints/
 
 pip install -q gymnasium stable-baselines3
 
-for data in ETTh2 exchange_rate ETTm1 ETTm2; do
+for data in ETTh2 exchange_rate ETTm1 ETTm2 electricity32 traffic32; do
     for seed in 2021 2022 2023; do
         python src/train_experts.py --data $data --seed $seed
     done
