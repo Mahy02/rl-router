@@ -11,7 +11,8 @@ mkdir -p data
 find /kaggle/input -name '*.csv' -exec cp {} data/ \;
 ls data
 
-for data in ETTh1 weather exchange_rate ETTh2 ETTm1 ETTm2 electricity32 traffic32; do
+# three datasets are enough for the check (about 30-40 min). For all eight add: ETTh2 ETTm1 ETTm2 electricity32 traffic32
+for data in ETTh1 weather exchange_rate; do
     for seed in 2021 2022 2023; do
         python -u src/train_experts.py --data $data --seed $seed --norms dlin_raw,dlin_revin,mix_raw,mix_revin --lookbacks 96
     done
