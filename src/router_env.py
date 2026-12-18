@@ -11,11 +11,12 @@ from gymnasium import spaces
 
 
 class RouterEnv(gym.Env):
-    def __init__(self, feats, table, lam, episode_len=256, seed=0):
+    def __init__(self, feats, table, lam, episode_len=256, seed=0, subtract_mean=True):
         # feats [n, 13] and table [n, 6] of the windows the router may train on
         self.feats = feats
         self.table = table
         self.lam = lam
+        self.subtract_mean = subtract_mean              # False = the first version of the reward
         self.episode_len = episode_len
         self.n_experts = table.shape[1]
         self.scale = table.mean()                       # average error, used to scale the reward
@@ -41,7 +42,8 @@ class RouterEnv(gym.Env):
     def step(self, action):
         switch = 1.0 if (self.prev >= 0 and action != self.prev) else 0.0
         row = self.table[self.t]
-        reward = -(row[action] - row.mean() + self.lam * self.scale * switch) / self.scale
+        base = row.mean() if self.subtract_mean else 0.0
+        reward = -(row[action] - base + self.lam * self.scale * switch) / self.scale
         self.prev = int(action)
         self.t += 1
         done = self.t >= self.stop

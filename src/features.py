@@ -35,7 +35,7 @@ def rolling_mean(past, k):
     return (cs[idx] - cs[lo]) / (idx - lo)[:, None]
 
 
-def make_features(series, table, ref_len, H):
+def make_features(series, table, ref_len, H, basic=False):
     # table: [n_windows, 6] errors of the 6 experts (score table of the same split)
     # row t of the result is what the router sees when it must choose for window t.
     # The first H rows have no error history (window t - H does not exist), they are dropped by everybody.
@@ -55,5 +55,7 @@ def make_features(series, table, ref_len, H):
     avg96 = rolling_mean(past, 96)                      # ... and the last 96 windows
     rel24 = avg24 / (avg24.mean(1, keepdims=True) + 1e-8)
     rel96 = avg96 / (avg96.mean(1, keepdims=True) + 1e-8)
+    if basic:                                           # the first version: 6 + 6 + 1 = 13 numbers
+        return np.concatenate([stats, rel_last, level], axis=1).astype(np.float32)
     feats = np.concatenate([stats, shift, rel_last, rel24, rel96, level], axis=1).astype(np.float32)
     return feats                                        # 6 + 1 + 6 + 6 + 6 + 1 = 26 numbers
