@@ -32,6 +32,11 @@ python src/score_table.py --data ETTh1
 python src/score_table.py --data weather
 python src/headroom.py --data ETTh1
 python src/headroom.py --data weather
+for data in ETTh1 weather; do
+    for seed in 2021 2022 2023; do
+        python src/plot_curves.py --data $data --seed $seed
+    done
+done
 
 # next steps get added here as the files are written:
 # python src/train_router.py ...

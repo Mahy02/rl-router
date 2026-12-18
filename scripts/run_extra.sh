@@ -24,4 +24,7 @@ for data in ETTh2 exchange_rate ETTm1 ETTm2 electricity32 traffic32; do
     done
     python src/score_table.py --data $data
     python src/headroom.py --data $data
+    for seed in 2021 2022 2023; do
+        python src/plot_curves.py --data $data --seed $seed
+    done
 done
