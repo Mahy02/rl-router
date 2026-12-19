@@ -96,7 +96,7 @@ for seed in [int(s) for s in args.seeds.split(',')]:
                      (c[1:] != c[:-1]).mean()))
     # random: pick uniformly, so the expected error is the average of all six columns (no luck involved)
     rows.append((args.data, seed, args.mode, 'random', ev_table.mean(), ev_mae.mean(), 5 / 6))
-    print(f'{args.data} seed {seed}: best fixed = {names[picks["best_fixed"][0]]}, {n} eval windows')
+    print(f'{args.data} seed {seed}: best fixed = {names[picks["best_fixed"][0]] if picks["best_fixed"][0] < len(names) else picks["best_fixed"][0]}, {n} eval windows')
 
 # print the table (average over seeds) and append every row to a csv
 log = os.path.join(args.out, 'baselines.csv')

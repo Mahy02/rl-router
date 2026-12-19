@@ -1,5 +1,5 @@
 # Score table of the EXTRA experts, same windows as score_table.py. Guide: step G2.
-# Columns: last (repeat the last value), repeat (repeat the last 96 steps), then the trained ones, default dlin_raw, dlin_revin (lookback 96)
+# Columns: the no-training experts from --rules (default last, repeat; also snaive, trend, fft), then the trained ones, default dlin_raw, dlin_revin (lookback 96)
 # The first two need no training. Output: results/tables/<data>_H96_<split>_s<seed>_ext.npy (MSE) and _ext_mae.npy, [n_windows, 6].
 # Put them next to the 6 LSTM columns of the normal table to get 12 experts.
 import argparse
@@ -10,6 +10,7 @@ import torch
 
 from data import load_data, get_borders, scale
 from models import build_model
+from simple_experts import last_value as last_fn, seasonal_naive, trend_line, season_fft
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--data', default='ETTh1')
@@ -20,6 +21,8 @@ parser.add_argument('--seeds', default='2021,2022,2023')
 parser.add_argument('--hidden', type=int, default=128)
 parser.add_argument('--out', default='results')
 parser.add_argument('--trained', default='dlin_raw,dlin_revin')   # trained extra experts to include (add mix_raw,mix_revin for the mixed-channel LSTM)
+parser.add_argument('--rules', default='last,repeat')            # no-training experts, in this order: last, repeat, snaive, trend, fft
+parser.add_argument('--period', type=int, default=24)            # cycle length in rows for snaive (24 for hourly data, 96 for ETTm, 144 for weather)
 parser.add_argument('--only', default='')    # for a quick look: 'rules' = only the two rule experts (nothing is saved)
 args = parser.parse_args()
 
@@ -53,7 +56,11 @@ repeat_block = lambda x: x[:, -H:, :] if H <= L else None               # the la
 for seed in args.seeds.split(','):
     cols = {s: [] for s in splits}
     cols_mae = {s: [] for s in splits}
-    experts = [('last', last_value), ('repeat', repeat_block)]
+    rule_fns = {'last': last_value, 'repeat': repeat_block,
+                'snaive': lambda x: seasonal_naive(x, H, args.period),
+                'trend': lambda x: trend_line(x, H),
+                'fft': lambda x: season_fft(x, H)}
+    experts = [(r, rule_fns[r]) for r in args.rules.split(',')]
     if args.only != 'rules':
         for norm in trained:
             model = build_model(norm, C, L, H, args.hidden).to(device)
@@ -72,6 +79,7 @@ for seed in args.seeds.split(','):
         if args.only == 'rules':
             print(f'{args.data} seed {seed} {split}: column means (last, repeat) {mse.mean(0).round(4)}')
             continue
+        os.makedirs(os.path.join(args.out, 'tables'), exist_ok=True)
         base = os.path.join(args.out, 'tables', f'{args.data}_H{H}_{split}_s{seed}_ext')
         np.save(base + '.npy', mse)
         np.save(base + '_mae.npy', mae)
