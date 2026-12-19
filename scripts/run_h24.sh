@@ -1,7 +1,7 @@
 # Study with a SHORT horizon (24 instead of 96) so the feedback delay is 4 times smaller. Declared in advance, see Explanations.md.
 # Window length for ALL experts at validation/test time stays 96 (--ref_len 96). Only the forecast length (horizon) is 24.
 # Experts (12): 6 LSTMs (raw/RevIN x lookback 24,48,96), 2 DLinear, and 4 no-training experts: last value, seasonal naive, trend line, FFT cycles.
-# Datasets: ETTh1, ETTh2, electricity32, traffic32 (hourly, daily cycle = 24 rows). Needs the csv files in the Kaggle data dataset.
+# Datasets: ETTh1, ETTh2, exchange_rate (daily, the strongest drift), electricity32, traffic32 (hourly ones: daily cycle = 24 rows). Needs the csv files in the Kaggle data dataset.
 #
 # LIVE LOG: every epoch prints train loss and val MSE (also saved to /kaggle/working/h24_log.txt). After every seed the loss curves are
 # redrawn into results/figures. The progress file /kaggle/working/h24_progress.txt says which expert is running.
@@ -43,7 +43,7 @@ backup() {
 }
 
 {
-for data in ${DATASETS:-ETTh1 ETTh2 electricity32 traffic32}; do
+for data in ${DATASETS:-ETTh1 ETTh2 exchange_rate electricity32 traffic32}; do
     for seed in 2021 2022 2023; do
         echo "$(date '+%H:%M') $data seed $seed: LSTM experts" | tee -a $PROG
         python -u src/train_experts.py --data $data --horizon $H --seed $seed
@@ -53,9 +53,10 @@ for data in ${DATASETS:-ETTh1 ETTh2 electricity32 traffic32}; do
         python src/plot_curves.py --data $data --horizon $H --seed $seed --prefix dlin_ --lookbacks 96
         backup
     done
+    PERIOD=24; [ $data = exchange_rate ] && PERIOD=5    # exchange rate is daily data: no daily cycle, the 'season' is one business week (5 rows)
     echo "$(date '+%H:%M') $data: score tables" | tee -a $PROG
     python -u src/score_table.py --data $data --horizon $H
-    python -u src/score_table_ext.py --data $data --horizon $H --rules last,snaive,trend,fft --period 24
+    python -u src/score_table_ext.py --data $data --horizon $H --rules last,snaive,trend,fft --period $PERIOD
     python src/merge_tables.py --data $data --horizon $H --out results_h24
     backup
 done
