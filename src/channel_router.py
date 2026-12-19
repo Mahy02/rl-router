@@ -21,6 +21,7 @@ parser.add_argument('--root', default='data')
 parser.add_argument('--seed', type=int, default=2021)
 parser.add_argument('--lams', default='0,0.05')
 parser.add_argument('--steps', type=int, default=60000)
+parser.add_argument('--no_ppo', action='store_true')      # skip the PPO routers (too slow for datasets with 21-32 channels)
 parser.add_argument('--out', default='results')
 args = parser.parse_args()
 H, REF = 96, 96
@@ -65,6 +66,18 @@ def rule_last_k(table, fallback, k=30):
     return choice
 
 
+def hedge(table, eta, fallback):
+    # exponential weights over the relative errors of finished windows (t-96 and before), pick the biggest weight
+    rel = table / table.mean(1, keepdims=True)
+    w = np.ones(table.shape[1]) / table.shape[1]
+    choice = np.full(len(table), fallback)
+    for t in range(H, len(table)):
+        w = w * np.exp(-eta * rel[t - H])
+        w = w / w.sum()
+        choice[t] = w.argmax()
+    return choice
+
+
 val_t, test_t = channel_table('val'), channel_table('test')
 out = []                                   # (channel, method, test mse)
 best_all = val_t[H:].mean(2).mean(0).argmin()
@@ -86,7 +99,9 @@ for c in range(C):
     forest = RandomForestRegressor(n_estimators=100, min_samples_leaf=20, n_jobs=1, random_state=args.seed)
     forest.fit(tr_feats, tr_table / tr_table.mean(1, keepdims=True))
     picks['supervised'] = forest.predict(te_feats).argmin(1)
-    for lam in [float(l) for l in args.lams.split(',')]:
+    best_eta = min([0.5, 2, 8], key=lambda e: tr_table[np.arange(len(tr_table)), hedge(tr_table, e, fixed_c)].mean())   # eta on validation
+    picks['hedge'] = hedge(te_table, best_eta, fixed_c)
+    for lam in ([] if args.no_ppo else [float(l) for l in args.lams.split(',')]):
         set_seed(args.seed)
         env = RouterEnv(tr_feats, tr_table, lam, seed=args.seed)
         model = PPO('MlpPolicy', env, n_steps=512, batch_size=64, ent_coef=0.01, gamma=0.9, seed=args.seed, device='cpu', verbose=0)
