@@ -57,7 +57,11 @@ for seed in [int(s) for s in args.seeds.split(',')]:
     sd = val_feats[H:].std(0) + 1e-6
     tr_feats, tr_table = (val_feats[H:] - mu) / sd, val_table[H:]
 
-    test_table, test_mae = load_table('test', seed), load_table('test', seed, mae=True)
+    test_table = load_table('test', seed)
+    try:
+        test_mae = load_table('test', seed, mae=True)
+    except FileNotFoundError:                 # the MAE table is not here yet: report MSE only
+        test_mae = np.full_like(test_table, np.nan)
     test_feats = (make_features(test_series, test_table, args.ref_len, H) - mu) / sd
     te_feats, te_table, te_mae = test_feats[H:], test_table[H:], test_mae[H:]
     idx = np.arange(len(te_table))

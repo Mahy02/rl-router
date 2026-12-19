@@ -12,12 +12,17 @@ parser.add_argument('--seeds', default='2021,2022,2023')
 parser.add_argument('--block', type=int, default=200)
 parser.add_argument('--H', type=int, default=96)
 parser.add_argument('--ext', action='store_true')      # add the 6 extra experts (score_table_ext.py): 12 columns
+parser.add_argument('--spec', action='store_true')     # add the 4 specialist columns (train_specialists.py)
+parser.add_argument('--control_only', action='store_true')   # with --spec: add only the clean control column (the fair comparison)
 args = parser.parse_args()
 
 for seed in args.seeds.split(','):
     t = np.load(f'results/tables/{args.data}_H96_val_s{seed}.npy')
     if args.ext:
         t = np.concatenate([t, np.load(f'results/tables/{args.data}_H96_val_s{seed}_ext.npy')], axis=1)
+    if args.spec:
+        sp = np.load(f'results/tables/{args.data}_H96_val_s{seed}_spec.npy')
+        t = np.concatenate([t, sp[:, 3:] if args.control_only else sp], axis=1)
     t = t[args.H:]
     best_fixed = t.mean(0).argmin()
     first_half, second_half, fixed_part, ideal_part = [], [], [], []

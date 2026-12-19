@@ -7,11 +7,12 @@ import numpy as np
 KINDS = ['none', 'level', 'scale', 'ramp']
 
 
-def add_drift(series, seed, seg_min=100, seg_max=400):
+def add_drift(series, seed, seg_min=100, seg_max=400, only=0):
     # cut the series into pieces of 100-400 rows, every piece gets one random kind of drift:
     #   level : the whole piece moves up or down by 1 train-std
     #   scale : the piece swings twice as strongly around its own mean (more volatile)
     #   ramp  : the piece slowly drifts away, up to 1.5 train-stds at its end
+    # only = 1, 2 or 3: every piece is either that one kind or no drift (used to train specialists); 0 = all kinds as before
     rng = np.random.RandomState(seed)
     out = series.copy()
     label = np.zeros(len(series), dtype=int)
@@ -19,6 +20,8 @@ def add_drift(series, seed, seg_min=100, seg_max=400):
     while t < len(series):
         n = rng.randint(seg_min, seg_max + 1)
         kind = rng.randint(0, 4)
+        if only > 0:
+            kind = only if kind % 2 == 1 else 0           # about half of the pieces get the one kind, the rest stay calm
         seg = out[t:t + n]
         m = len(seg)
         sign = rng.choice([-1.0, 1.0])

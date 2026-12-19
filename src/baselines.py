@@ -38,7 +38,10 @@ if args.drift:
 
 def load_table(split, seed, mae=False):
     f = f'{args.data}_H{H}_{split}_s{seed}' + ('_mae' if mae else '') + '.npy'
-    return np.load(os.path.join(args.out, 'tables', f))
+    path = os.path.join(args.out, 'tables', f)
+    if mae and not os.path.exists(path):          # the MAE table is not here yet: report MSE only
+        return np.full_like(load_table(split, seed), np.nan)
+    return np.load(path)
 
 
 def hand_rule(fit_feats, fit_table, eval_feats):
