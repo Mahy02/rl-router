@@ -68,7 +68,13 @@ for data_name in args.datasets.split(','):
     C = raw.shape[1]
     start, end = get_borders(data_name, len(raw), REF)
     data, mean, std = scale(raw, start, end)
+    os.makedirs(f'{args.out}/avg_parts', exist_ok=True)
     for seed in [int(x) for x in args.seeds.split(',')]:
+        part = f'{args.out}/avg_parts/{data_name}_s{seed}.txt'
+        if os.path.exists(part):                                       # finished before a restart: reuse the saved row
+            rows.append(tuple(x if i == 0 else float(x) for i, x in enumerate(open(part).read().split(','))))
+            rows[-1] = (rows[-1][0], int(rows[-1][1])) + rows[-1][2:]
+            continue
         models = []
         for norm, L in combos:
             m = build_model(norm, C, L, H, 128)
@@ -88,6 +94,7 @@ for data_name in args.datasets.split(','):
         avg, avg_mae = t_mm[0][H:].mean(), t_ma[0][H:].mean()
         wtd, wtd_mae = t_mm[eta_i][H:].mean(), t_ma[eta_i][H:].mean()
         rows.append((data_name, seed, bf, bf_mae, avg, avg_mae, ETAS[eta_i], wtd, wtd_mae))
+        open(part, 'w').write(','.join(str(x) for x in rows[-1]))
         print(f'{data_name} seed {seed}: TEST best single {bf:.4f} | average {avg:.4f} ({100 * (bf - avg) / bf:+.1f}%) '
               f'| weighted eta {ETAS[eta_i]} {wtd:.4f} ({100 * (bf - wtd) / bf:+.1f}%)', flush=True)
 
