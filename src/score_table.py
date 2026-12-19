@@ -29,6 +29,7 @@ parser.add_argument('--drift_seed', type=int, default=0)         # another rando
 parser.add_argument('--only_val', action='store_true')          # skip the test split
 parser.add_argument('--seg_min', type=int, default=100)         # shortest drift piece (rows)
 parser.add_argument('--seg_max', type=int, default=400)         # longest drift piece (rows)
+parser.add_argument('--only', type=int, default=0)             # 1 level shifts only, 2 scale changes only, 3 ramps only, 0 mix
 parser.add_argument('--drift', action='store_true')            # run the experts on series with fake drift added
 args = parser.parse_args()
 
@@ -71,7 +72,7 @@ for split, k in splits.items():
     series_of[split] = data[start[k]:end[k]]
     if args.drift:
         # same fake drift for every seed (it is part of the dataset): val and test get different drift
-        series_of[split], label = add_drift(series_of[split], args.drift_seed or k, args.seg_min, args.seg_max)
+        series_of[split], label = add_drift(series_of[split], args.drift_seed or k, args.seg_min, args.seg_max, args.only)
         n_win = len(label) - args.ref_len - H + 1
         np.save(os.path.join(args.out, 'tables', f'{args.data}_drift_label_{split}.npy'), label[args.ref_len - 1:args.ref_len - 1 + n_win])
     series_of[split] = torch.tensor(series_of[split], device=device)

@@ -27,6 +27,7 @@ parser.add_argument('--gamma', type=float, default=0.9)
 parser.add_argument('--out', default='results')
 parser.add_argument('--seg_min', type=int, default=100)         # shortest drift piece (rows)
 parser.add_argument('--seg_max', type=int, default=400)         # longest drift piece (rows)
+parser.add_argument('--only', type=int, default=0)             # 1 level shifts only, 2 scale changes only, 3 ramps only, 0 mix
 parser.add_argument('--drift', action='store_true')   # synthetic study: use the series with fake drift (same drift as score_table.py)
 args = parser.parse_args()
 
@@ -38,7 +39,7 @@ data, mean, std = scale(raw, start, end)
 val_series = data[start[1]:end[1]]
 test_series = data[start[2]:end[2]]
 if args.drift:
-    val_series, test_series = add_drift(val_series, 1, args.seg_min, args.seg_max)[0], add_drift(test_series, 2, args.seg_min, args.seg_max)[0]
+    val_series, test_series = add_drift(val_series, 1, args.seg_min, args.seg_max, args.only)[0], add_drift(test_series, 2, args.seg_min, args.seg_max, args.only)[0]
 
 
 def load_table(split, seed, mae=False):

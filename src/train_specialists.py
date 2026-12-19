@@ -31,6 +31,7 @@ parser.add_argument('--batch_size', type=int, default=64)
 parser.add_argument('--lr', type=float, default=5e-4)       # smaller than the first training (1e-3), it is fine-tuning
 parser.add_argument('--hidden', type=int, default=128)
 parser.add_argument('--out', default='results')
+parser.add_argument('--score_drift', default='')    # folder of the fake-drift tables (e.g. results_drift): do not train, only score the saved specialists on the drifted validation / test series
 args = parser.parse_args()
 
 device = 'cuda' if torch.cuda.is_available() else 'cpu'
@@ -86,6 +87,8 @@ for seed in [int(s) for s in args.seeds.split(',')]:
         set_seed(seed)
         model = build_model(norm, C, L, H, args.hidden).to(device)
         model.load_state_dict(base_state)
+        if not os.path.exists(ckpt) and args.score_drift:
+            raise SystemExit('no saved specialist: train first without --score_drift')
         if not os.path.exists(ckpt):
             opt = torch.optim.Adam(model.parameters(), lr=args.lr)
             # validation series for early stopping: same kind of drift as in training (control: clean)
@@ -118,11 +121,13 @@ for seed in [int(s) for s in args.seeds.split(',')]:
                         break
         model.load_state_dict(torch.load(ckpt, map_location=device))
         for split, series in [('val', val_np), ('test', test_np)]:
+            if args.score_drift:                      # same fake drift as score_table.py --drift: seed 1 for val, 2 for test, pieces 100-400
+                series = add_drift(series, 1 if split == 'val' else 2)[0]
             mse, mae = window_errors(model, torch.tensor(series, device=device), L)
             cols[split].append(mse)
             cols_mae[split].append(mae)
     for split in ['val', 'test']:
-        base_path = os.path.join(args.out, 'tables', f'{args.data}_H{H}_{split}_s{seed}_spec')
+        base_path = os.path.join(args.score_drift or args.out, 'tables', f'{args.data}_H{H}_{split}_s{seed}_spec')
         np.save(base_path + '.npy', np.stack(cols[split], 1))
         np.save(base_path + '_mae.npy', np.stack(cols_mae[split], 1))
     m = np.stack(cols['val'], 1)[H:].mean(0)
