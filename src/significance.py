@@ -18,8 +18,9 @@ parser.add_argument('--seeds', default='2021,2022,2023')
 parser.add_argument('--block', type=int, default=100)
 parser.add_argument('--boots', type=int, default=2000)
 parser.add_argument('--out', default='results')
+parser.add_argument('--horizon', type=int, default=96)     # 24 for the short-horizon study (tables in results_h24)
 args = parser.parse_args()
-H = 96
+H = args.horizon
 
 
 def known_error(table, w, k=None):
@@ -63,6 +64,9 @@ def bootstrap(per_seed, block, boots, rng):
 
 rng = np.random.RandomState(0)
 rows = []
+usage = []
+mae_gain = {}                                                   # same picks, scored with MAE (no interval)
+mae_abs = {}
 for data_name in args.datasets.split(','):
     raw = load_data(os.path.join('data', data_name + '.csv'))
     start, end = get_borders(data_name, len(raw), 96)
@@ -70,8 +74,8 @@ for data_name in args.datasets.split(','):
     series = {'val': data[start[1]:end[1]], 'test': data[start[2]:end[2]]}
     errs = {}                                                   # method -> list over seeds of (best_fixed errors, method errors)
     for seed in [int(s) for s in args.seeds.split(',')]:
-        val = np.load(f'{args.out}/tables/{data_name}_H96_val_s{seed}.npy')
-        test = np.load(f'{args.out}/tables/{data_name}_H96_test_s{seed}.npy')
+        val = np.load(f'{args.out}/tables/{data_name}_H{H}_val_s{seed}.npy')
+        test = np.load(f'{args.out}/tables/{data_name}_H{H}_test_s{seed}.npy')
         v, te = val[H:], test[H:]
         idx = np.arange(len(te))
         best = v.mean(0).argmin()
@@ -92,6 +96,13 @@ for data_name in args.datasets.split(','):
         forest = RandomForestRegressor(n_estimators=100, min_samples_leaf=20, n_jobs=2, random_state=seed)
         forest.fit(vf[H:], v / v.mean(1, keepdims=True))
         picks['supervised'] = forest.predict(tf[H:]).argmin(1)
+        for m in ['ppo_lam0.0', 'supervised', 'hedge']:
+            usage.append((data_name, seed, m, np.bincount(picks[m], minlength=te.shape[1]) / len(te), best))
+        mae_te = np.load(f'{args.out}/tables/{data_name}_H{H}_test_s{seed}_mae.npy')[H:]
+        for m, c in picks.items():
+            mae_gain.setdefault((data_name, m), []).append(100 * (mae_te[idx, picks['best_fixed']].mean() - mae_te[idx, c].mean()) / mae_te[idx, picks['best_fixed']].mean())
+            mae_abs.setdefault(data_name, []).append(mae_te[idx, picks['best_fixed']].mean())
+        mae_gain.setdefault((data_name, 'random'), []).append(100 * (mae_te[idx, picks['best_fixed']].mean() - mae_te.mean(1).mean()) / mae_te[idx, picks['best_fixed']].mean())
         for m, c in picks.items():
             errs.setdefault(m, []).append((te[idx, picks['best_fixed']], te[idx, c]))
         errs.setdefault('random', []).append((te[idx, picks['best_fixed']], te.mean(1)))
@@ -106,3 +117,17 @@ with open(os.path.join(args.out, 'significance.csv'), 'w') as f:
     f.write('data,method,gain_pct,lo,hi\n')
     for r in rows:
         f.write(f'{r[0]},{r[1]},{r[2]:.2f},{r[3]:.2f},{r[4]:.2f}\n')
+
+# how often each expert was picked (share of test windows), mean over seeds; column = expert number in the score table
+with open(os.path.join(args.out, 'usage.csv'), 'w') as f:
+    f.write('data,method,expert,share,share_of_best_fixed_choice\n')
+    for d in sorted(set(u[0] for u in usage)):
+        for m in ['ppo_lam0.0', 'supervised', 'hedge']:
+            sh = np.mean([u[3] for u in usage if u[0] == d and u[2] == m], axis=0)
+            for j, v in enumerate(sh):
+                f.write(f'{d},{m},{j},{v:.4f},\n')
+
+with open(os.path.join(args.out, 'significance_mae.csv'), 'w') as f:
+    f.write('data,method,mae_gain_pct\n')
+    for (d, m), g in mae_gain.items():
+        f.write(f'{d},{m},{np.mean(g):.2f}\n')
